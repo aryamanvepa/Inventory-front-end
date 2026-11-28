@@ -3,6 +3,7 @@
 // how many → "Yes". Big buttons, few words, English or Hindi, and the
 // system picks the batch, location and accounting route.
 import { useEffect, useState, type ReactNode } from 'react';
+import { BillDetail, BillLineInward, BillsToInward } from './BillIn';
 import { useApp, useRpc } from '../lib/app';
 import { friendlyError, newKey } from '../lib/backend';
 import { Scanner, feedback, useTestingMode } from '../components/Scanner';
@@ -186,6 +187,10 @@ export function ItemPicker({ t, onPick, hideStock = false, filter }: {
 // ---------------------------------------------------------------------
 export function Inventory({ route }: { route: string[] }) {
   const [section, id, extra] = route;
+  // Stock IN starts from the supplier's bill: bills -> bill items -> count in + stickers (BillIn.tsx)
+  if (section === 'in' && !id) return <BillsToInward />;
+  if (section === 'in' && id === 'bill' && extra) return route[3] ? <BillLineInward key={route[3]} billId={extra} lineId={route[3]} /> : <BillDetail key={extra} billId={extra} />;
+  if (section === 'in' && id === 'other') return <Flow key="in-other" action="in" />;
   if (section === 'in' || section === 'out' || section === 'count' || section === 'find') {
     return <Flow key={section + (id ?? '')} action={section} presetId={id} presetReason={extra} />;
   }

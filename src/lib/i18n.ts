@@ -91,6 +91,19 @@ const en = {
   packed_at: 'Packed {when}',
   delivery_by: 'Delivery by', booking_ref: 'Booking reference', booking_ref_opt: 'Reference (optional)',
   tracking_link: 'Tracking link (optional)', delivery_cost: 'Delivery cost ₹ (optional)', confirm_dispatch: 'Confirm dispatch',
+  // stock in from the supplier's bill
+  bills_in_title: 'Stock IN', bills_in_hint: 'Supplier bills waiting. Tap the bill that came with the goods.',
+  bills_in_empty: 'No supplier bills are waiting. When a manager records a bill, it shows here.',
+  bills_recent: 'Finished recently', bills_show_done: 'Show finished bills', bills_hide_done: 'Hide finished bills',
+  not_on_bill: 'Not on a bill (made in our kitchen, other)', invoice_no: 'Invoice', items_left: '{n} of {m} items left',
+  all_in: 'All counted in', tap_item: 'Tap an item to count it in', on_bill: 'On the bill', counted_in: 'Counted in',
+  how_many_came: 'How many came?', supplier_lot: 'Supplier lot no. (if printed on the bag)',
+  sticker_count_hint: 'One sticker for each bag, box or crate.', confirm_print: 'Yes, add {n} {unit} and print stickers',
+  stick_them: 'Stick one on each bag or box.', print_again: 'Print again', next_item: 'Done · next item',
+  line_missing: 'This item is not on the bill any more.',
+  bill_payment: 'Payment', bill_total: 'Total', bill_paid: 'Paid', bill_due: 'Due', bill_cleared: 'Bill fully paid',
+  pay_bill: 'Pay this bill', paid_by: 'Paid by', paid_on: 'Paid on', pay_too_much: 'That is more than is due on this bill.',
+  payment_saved: 'Payment recorded',
 };
 type Key = keyof typeof en;
 
@@ -178,6 +191,18 @@ const hi: Partial<Record<Key, string>> = {
   packed_at: 'पैक हुआ {when}',
   delivery_by: 'डिलीवरी किससे', booking_ref: 'बुकिंग नंबर', booking_ref_opt: 'नंबर (ज़रूरी नहीं)',
   tracking_link: 'ट्रैकिंग लिंक (ज़रूरी नहीं)', delivery_cost: 'डिलीवरी खर्च ₹ (ज़रूरी नहीं)', confirm_dispatch: 'भेजना पक्का करें',
+  bills_in_title: 'माल आया', bills_in_hint: 'जो बिल माल के साथ आया, उस पर टैप करें।',
+  bills_in_empty: 'कोई बिल बाकी नहीं है। मैनेजर बिल डालेंगे तो यहाँ दिखेगा।',
+  bills_recent: 'हाल में पूरे हुए', bills_show_done: 'पूरे हुए बिल दिखाएँ', bills_hide_done: 'पूरे हुए बिल छिपाएँ',
+  not_on_bill: 'बिल पर नहीं (अपनी रसोई में बना, अन्य)', invoice_no: 'बिल नंबर', items_left: '{m} में से {n} सामान बाकी',
+  all_in: 'सब आ गया', tap_item: 'सामान पर टैप करें', on_bill: 'बिल पर', counted_in: 'आ चुका',
+  how_many_came: 'कितना आया?', supplier_lot: 'सप्लायर लॉट नंबर (अगर बोरी पर छपा हो)',
+  sticker_count_hint: 'हर बोरी, डिब्बे या क्रेट पर एक स्टिकर।', confirm_print: 'हाँ, {n} {unit} जोड़ें और स्टिकर छापें',
+  stick_them: 'हर बोरी या डिब्बे पर एक स्टिकर लगाएँ।', print_again: 'फिर छापें', next_item: 'हो गया · अगला सामान',
+  line_missing: 'यह सामान अब बिल पर नहीं है।',
+  bill_payment: 'भुगतान', bill_total: 'कुल', bill_paid: 'दिया', bill_due: 'बाकी', bill_cleared: 'बिल पूरा चुका दिया',
+  pay_bill: 'यह बिल चुकाएँ', paid_by: 'कैसे दिया', paid_on: 'किस दिन', pay_too_much: 'यह बिल पर बाकी रकम से ज़्यादा है।',
+  payment_saved: 'भुगतान दर्ज हुआ',
 };
 
 export const LANGS = { en: { name: 'English', words: en }, hi: { name: 'हिंदी', words: hi } } as const;

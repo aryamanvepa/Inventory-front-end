@@ -130,9 +130,12 @@ await test('Supplier bills: CGST+SGST in-state, IGST out-of-state, price varianc
 await test('Supplier payments clear payables; ageing shows what is still due', async () => {
   const bills = await rpc(db, 'accountant', 'list_bills', {});
   const dm = bills.find((b) => b.supplier_invoice_no === 'DM/1042');
-  await rpc(db, 'accountant', 'record_supplier_payment', { p_supplier_id: SUP_TG.partner_id, p_amount: 3621, p_method: 'bank_transfer',
+  // only the admin clears supplier bills (owner, 2026-11-29), and never more than is due
+  await rejects(rpc(db, 'accountant', 'record_supplier_payment', { p_supplier_id: SUP_TG.partner_id, p_amount: 10, p_bill_id: dm.id }), /not allowed/);
+  await rejects(rpc(db, 'admin', 'record_supplier_payment', { p_supplier_id: SUP_TG.partner_id, p_amount: 3622, p_bill_id: dm.id }), /more than the ₹3621.00 still due/);
+  await rpc(db, 'admin', 'record_supplier_payment', { p_supplier_id: SUP_TG.partner_id, p_amount: 3621, p_method: 'bank_transfer',
     p_reference: 'UTR123', p_bill_id: dm.id, p_idempotency_key: 'sp-1' });
-  const dup = await rpc(db, 'accountant', 'record_supplier_payment', { p_supplier_id: SUP_TG.partner_id, p_amount: 3621, p_bill_id: dm.id, p_idempotency_key: 'sp-1' });
+  const dup = await rpc(db, 'admin', 'record_supplier_payment', { p_supplier_id: SUP_TG.partner_id, p_amount: 3621, p_bill_id: dm.id, p_idempotency_key: 'sp-1' });
   assert.equal(dup.duplicate, true);
   const ap = await rpc(db, 'accountant', 'payables_ageing');
   assert.equal(n2(ap.total_due), 5040 + 15000);

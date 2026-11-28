@@ -14,8 +14,8 @@ import { useT } from '../lib/i18n';
 import { date, ErrorBox, inr, Loading, Page } from '../components/ui';
 import { Choice, ICONS, ItemHead, ItemPicker, LangButton, QtyPad, type Detail, type Item } from './Inventory';
 
-type Size = 'a4-24' | 'a4-40' | 'roll';
-const SIZES: { id: Size; page: string; cols: number; w: number; h: number }[] = [
+export type Size = 'a4-24' | 'a4-40' | 'roll';
+export const SIZES: { id: Size; page: string; cols: number; w: number; h: number }[] = [
   { id: 'a4-24', page: 'size: A4; margin: 13mm 7mm', cols: 3, w: 63.5, h: 33.9 },
   { id: 'a4-40', page: 'size: A4; margin: 10mm 8mm', cols: 4, w: 48.5, h: 25.4 },
   { id: 'roll', page: 'size: 50mm 25mm; margin: 0', cols: 1, w: 50, h: 25 },
@@ -28,12 +28,12 @@ function readPreset(): Preset | null {
     return raw ? JSON.parse(raw) : null;
   } catch { return null; }
 }
-function savedSize(): Size {
+export function savedSize(): Size {
   try { const s = localStorage.getItem('tl-sticker-size'); return SIZES.some((x) => x.id === s) ? s as Size : 'a4-24'; } catch { return 'a4-24'; }
 }
 
 // Sets the printer page size while this screen is open
-function PrintPage({ css }: { css: string }) {
+export function PrintPage({ css }: { css: string }) {
   useEffect(() => {
     const el = document.createElement('style');
     el.textContent = `@media print { @page { ${css} } }`;

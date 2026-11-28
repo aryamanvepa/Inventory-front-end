@@ -17,13 +17,14 @@ export function Purchasing({ section }: { section?: string }) {
   const { go, can } = useApp();
   const s = (section as Section) || 'orders';
   const opts: { value: Section; label: string }[] = [{ value: 'orders', label: 'Purchase orders' }];
-  if (can('accountant', 'manager')) opts.push({ value: 'bills', label: 'Supplier bills' }, { value: 'pay', label: 'Pay suppliers' });
+  if (can('accountant', 'manager')) opts.push({ value: 'bills', label: 'Supplier bills' });
+  if (can('admin')) opts.push({ value: 'pay', label: 'Pay suppliers' });   // owner: only the admin clears supplier bills
   return (
     <Page title="Purchasing" back="more">
       <Segmented value={s} onChange={(v) => go(`purchasing/${v}`)} options={opts} />
       {s === 'orders' && <Orders />}
       {s === 'bills' && <Bills />}
-      {s === 'pay' && <Pay />}
+      {s === 'pay' && can('admin') && <Pay />}
     </Page>
   );
 }
@@ -197,7 +198,8 @@ function Bills() {
 
 function BillSheet({ onClose, onDone }: { onClose(): void; onDone(): void }) {
   const { suppliers } = useSuppliers();
-  const pos = useRpc<any[]>('list_purchase_orders', { p_status: 'to_bill' });
+  const pos = useRpc<any[]>('list_purchase_orders', { p_status: 'billable' });
+  const items = useRpc<any[]>('inv_items');
   const accounts = useRpc<any[]>('list_accounts');
   const [supplier, setSupplier] = useState('');
   const [inv, setInv] = useState('');
@@ -205,6 +207,8 @@ function BillSheet({ onClose, onDone }: { onClose(): void; onDone(): void }) {
   const [due, setDue] = useState('');
   const [mode, setMode] = useState<'goods' | 'expense'>('goods');
   const [poLines, setPoLines] = useState<Record<string, { qty: string; price: string }>>({});
+  // items on the invoice that were never on a purchase order (one is made automatically)
+  const [extra, setExtra] = useState<{ sku_id: string; qty: string; price: string; gst: string }[]>([]);
   const [exp, setExp] = useState({ account: 'other_expenses', description: '', amount: '', gst: '' });
   const [key] = useState(() => newKey('bill'));
   const { run, busy } = useAction();
@@ -212,14 +216,15 @@ function BillSheet({ onClose, onDone }: { onClose(): void; onDone(): void }) {
   const expenseAccounts = (accounts.data ?? []).filter((a) => a.type === 'expense' || a.system_key === 'fixed_assets' || a.system_key === 'advances');
 
   const lines = mode === 'goods'
-    ? Object.entries(poLines).filter(([, v]) => Number(v.qty) > 0).map(([id, v]) => ({ po_line_id: id, qty: Number(v.qty), unit_price: v.price === '' ? undefined : Number(v.price) }))
+    ? [...Object.entries(poLines).filter(([, v]) => Number(v.qty) > 0).map(([id, v]) => ({ po_line_id: id, qty: Number(v.qty), unit_price: v.price === '' ? undefined : Number(v.price) })),
+       ...extra.filter((x) => x.sku_id && Number(x.qty) > 0 && x.price !== '').map((x) => ({ sku_id: x.sku_id, qty: Number(x.qty), unit_price: Number(x.price), gst_rate: Number(x.gst) || 0 }))]
     : [{ expense_account: exp.account, description: exp.description, amount: Number(exp.amount), gst_rate: Number(exp.gst) || 0 }];
   const ok = supplier && inv.trim() && (mode === 'goods' ? lines.length > 0 : Number(exp.amount) > 0);
 
   return (
     <Sheet title="Record a supplier bill" onClose={onClose}>
       <Field label="Supplier">
-        <select value={supplier} onChange={(e) => { setSupplier(e.target.value); setPoLines({}); }}>
+        <select value={supplier} onChange={(e) => { setSupplier(e.target.value); setPoLines({}); setExtra([]); }}>
           <option value="">— choose —</option>
           {suppliers.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
@@ -229,18 +234,19 @@ function BillSheet({ onClose, onDone }: { onClose(): void; onDone(): void }) {
         <Field label="Bill date"><input type="date" value={billDate} onChange={(e) => setBillDate(e.target.value)} /></Field>
         <Field label="Due date"><input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
       </div>
-      <Segmented value={mode} onChange={setMode} options={[{ value: 'goods', label: 'For goods received' }, { value: 'expense', label: 'Expense (rent, gas…)' }]} />
+      <Segmented value={mode} onChange={setMode} options={[{ value: 'goods', label: 'For goods' }, { value: 'expense', label: 'Expense (rent, gas…)' }]} />
       {mode === 'goods' && (
-        supplier && supplierPos.length === 0 ? <p className="muted small">Nothing received from this supplier is waiting to be billed.</p> :
-        supplierPos.map((po) => (
+        <>
+        {supplier && supplierPos.length === 0 && <p className="muted small">No open purchase order from this supplier. Add the invoice's items below.</p>}
+        {supplierPos.map((po) => (
           <Card key={po.id}>
             <strong className="mono">{po.code}</strong>
-            {po.lines.filter((l: any) => Number(l.received_qty) > Number(l.billed_qty)).map((l: any) => {
-              const max = Number(l.received_qty) - Number(l.billed_qty);
+            {po.lines.filter((l: any) => Number(l.qty) > Number(l.billed_qty)).map((l: any) => {
+              const max = Number(l.qty) - Number(l.billed_qty);
               const v = poLines[l.id] ?? { qty: '', price: '' };
               return (
                 <div key={l.id} className="stack">
-                  <div className="small">{l.name} · {qty(max)} {l.unit} to bill · PO price {inr2(l.unit_price)} · GST {Number(l.gst_rate)}%</div>
+                  <div className="small">{l.name} · {qty(max)} {l.unit} to bill ({qty(l.received_qty)} received so far) · PO price {inr2(l.unit_price)} · GST {Number(l.gst_rate)}%</div>
                   <div className="row-gap">
                     <input inputMode="decimal" placeholder={`Qty (max ${max})`} value={v.qty} aria-label="Quantity billed"
                       onChange={(e) => setPoLines({ ...poLines, [l.id]: { ...v, qty: num(e.target.value) } })} style={{ flex: 1 }} />
@@ -251,7 +257,30 @@ function BillSheet({ onClose, onDone }: { onClose(): void; onDone(): void }) {
               );
             })}
           </Card>
-        ))
+        ))}
+        {supplier && (
+          <Card>
+            <strong>Items not on a purchase order</strong>
+            {extra.map((x, i) => {
+              const set = (k: string, v: string) => setExtra(extra.map((y, j) => (j === i ? { ...y, [k]: v } : y)));
+              return (
+                <div key={i} className="stack">
+                  <select value={x.sku_id} onChange={(e) => set('sku_id', e.target.value)} aria-label="Item">
+                    <option value="">— item —</option>
+                    {(items.data ?? []).map((it: any) => <option key={it.id} value={it.id}>{it.name} ({it.code})</option>)}
+                  </select>
+                  <div className="row-gap">
+                    <input inputMode="decimal" placeholder="Qty" aria-label="Quantity" value={x.qty} onChange={(e) => set('qty', num(e.target.value))} style={{ flex: 1 }} />
+                    <input inputMode="decimal" placeholder="Price before GST ₹" aria-label="Unit price" value={x.price} onChange={(e) => set('price', num(e.target.value))} style={{ flex: 1 }} />
+                    <input inputMode="decimal" placeholder="GST %" aria-label="GST rate" value={x.gst} onChange={(e) => set('gst', num(e.target.value))} style={{ width: '5em' }} />
+                  </div>
+                </div>
+              );
+            })}
+            <button type="button" className="btn" onClick={() => setExtra([...extra, { sku_id: '', qty: '', price: '', gst: '' }])}>+ Add an item</button>
+          </Card>
+        )}
+        </>
       )}
       {mode === 'expense' && (
         <>
