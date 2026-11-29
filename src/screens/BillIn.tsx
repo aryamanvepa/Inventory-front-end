@@ -53,7 +53,7 @@ function BillCard({ b, t }: { b: any; t: ReturnType<typeof useT>['t'] }) {
         <span className="muted small">{t('invoice_no')} <span className="mono">{b.supplier_invoice_no}</span> · {date(b.bill_date)}</span>
       </span>
       <span className={`bill-card-count ${b.done ? 'ok' : ''}`}>
-        {b.done ? <><Icon d={ICONS.check} size={20} /> {t('all_in')}</> : t('items_left', { n: b.pending_lines, m: b.lines })}
+        {b.done ? <><Icon d={ICONS.check} size={20} /> {t('all_in')}{b.short_lines > 0 ? ` · ${t('bill_short')} ${b.short_lines}` : ''}</> : t('items_left', { n: b.pending_lines, m: b.lines })}
       </span>
     </a>
   );
@@ -91,15 +91,19 @@ export function BillDetail({ billId }: { billId: string }) {
                 <span className="bill-card-main">
                   <strong>{l.name}</strong>
                   <span className="muted small">{l.batches.map((x: any) => `${x.code} · ${qty(x.qty)} ${unitOf(l, t)}`).join(' · ')}</span>
+                  {Number(l.short) > 0 && l.short_note && (
+                    <span className="warn-text small">{t('short_line', { n: qty(l.short), unit: unitOf(l, t) })} · {l.short_note.reason}{l.short_note.total != null ? ` · −${inr2(l.short_note.total)}` : ''}</span>
+                  )}
                 </span>
-                <span className="bill-card-count ok"><Icon d={ICONS.check} size={20} /> {qty(l.inwarded)} {unitOf(l, t)}</span>
+                <span className={`bill-card-count ${Number(l.short) > 0 ? '' : 'ok'}`}><Icon d={ICONS.check} size={20} /> {qty(l.inwarded)}{Number(l.short) > 0 ? ` / ${qty(l.qty)}` : ''} {unitOf(l, t)}</span>
               </div>
             ))}
           </div>
           {b.money && can('admin') && (
             <Card>
               <strong>{t('bill_payment')}</strong>
-              <div className="small">{t('bill_total')} {inr2(b.money.total)} · {t('bill_paid')} {inr2(b.money.paid)} · <strong className={Number(b.money.outstanding) > 0 ? 'bad' : ''}>{t('bill_due')} {inr2(b.money.outstanding)}</strong></div>
+              <div className="small">{t('bill_total')} {inr2(b.money.total)}{Number(b.money.short) > 0 ? ` · ${t('bill_short')} −${inr2(b.money.short)}` : ''} · {t('bill_paid')} {inr2(b.money.paid)} · <strong className={Number(b.money.outstanding) > 0 ? 'bad' : ''}>{t('bill_due')} {inr2(Math.max(0, Number(b.money.outstanding)))}</strong></div>
+              {Number(b.money.outstanding) < 0 && <p className="warn-text small"><strong>{t('supplier_owes', { amt: inr2(-Number(b.money.outstanding)) })}</strong></p>}
               {b.money.payments.length > 0 && (
                 <ul className="plain small">{b.money.payments.map((p: any) => <li key={p.code}>{date(p.paid_on)} · {inr2(p.amount)} · {p.method.replace('_', ' ')}{p.reference ? ` · ${p.reference}` : ''}</li>)}</ul>
               )}
@@ -178,8 +182,13 @@ function InwardForm({ billId, bill, line }: { billId: string; bill: any; line: a
   const [stickers, setStickers] = useState(String(line.item_type === 'finished' ? Math.max(1, Math.min(200, Math.floor(remaining))) : 1));
   const [key] = useState(() => newKey('billin'));
   const [result, setResult] = useState<any>(null);
+  const [shortOpen, setShortOpen] = useState(false);
   const { run, busy } = useAction();
   const size = savedSize();
+  const shortSheet = (left: number) => shortOpen && (
+    <ShortSheet line={line} left={left} onClose={() => setShortOpen(false)}
+      onDone={() => { setShortOpen(false); window.location.hash = `#/inventory/in/bill/${billId}`; }} />
+  );
   const s = SIZES.find((x) => x.id === size)!;
   const item = { name: line.name, item_type: line.item_type, unit: line.unit, mrp: line.mrp, barcode: line.barcode, gtin: null } as any;
   const count = Math.max(1, Math.min(200, Math.floor(Number(stickers) || 1)));
@@ -201,6 +210,10 @@ function InwardForm({ billId, bill, line }: { billId: string; bill: any; line: a
           <p className="center"><strong>{t('stick_them')}</strong></p>
           <button type="button" className="btn btn-big btn-go go-stickers" onClick={() => window.print()}><Icon d={ICONS.stickers} size={22} /> {t('print_again')} · {count}</button>
           <a className="btn btn-primary btn-big" href={`#/inventory/in/bill/${billId}`}>{t('next_item')} →</a>
+          {Number(result.remaining) > 0 && (
+            <button type="button" className="btn btn-ghost" onClick={() => setShortOpen(true)}>{t('close_short')} ({qty(result.remaining)} {unitOf(line, t)})</button>
+          )}
+          {shortSheet(Number(result.remaining))}
         </div>
         <div className="sticker-sheet print-only" style={{ gridTemplateColumns: `repeat(${s.cols}, ${s.w}mm)` }}>
           {Array.from({ length: count }).map((_, i) => <Sticker key={i} item={item} batch={batch} size={size} />)}
@@ -225,6 +238,33 @@ function InwardForm({ billId, bill, line }: { billId: string; bill: any; line: a
       }}>
         <Icon d={ICONS.stickers} size={22} /> {busy ? t('loading') : t('confirm_print', { n: qty(q || 0), unit: unitOf(line, t) })}
       </button>
+      {remaining > 0 && <button type="button" className="btn btn-ghost" onClick={() => setShortOpen(true)}>{t('close_short')}</button>}
+      {shortSheet(remaining)}
     </div>
+  );
+}
+
+// Less came than the supplier billed: close the rest of the line (the bill goes down by it)
+function ShortSheet({ line, left, onClose, onDone }: { line: any; left: number; onClose(): void; onDone(): void }) {
+  const { t } = useT();
+  const reasons = [t('short_reason_less'), t('short_reason_damaged'), t('short_reason_wrong')];
+  const [reason, setReason] = useState(reasons[0]);
+  const { run, busy } = useAction();
+  const n = { n: qty(left), unit: unitOf(line, t) };
+  return (
+    <Sheet title={t('close_short_title')} onClose={onClose}>
+      <p><strong>{t('close_short_q', n)}</strong></p>
+      <p className="muted small">{line.name} · {t('on_bill')} {qty(line.qty)} · {t('counted_in')} {qty(Number(line.qty) - left)}</p>
+      <div className="chip-row">
+        {reasons.map((r) => (
+          <button type="button" key={r} className={`chip-btn ${reason === r ? 'on' : ''}`} aria-pressed={reason === r} onClick={() => setReason(r)}>{r}</button>
+        ))}
+      </div>
+      <p className="muted small">{t('close_short_hint')}</p>
+      <button type="button" className="btn btn-primary btn-big" disabled={busy} onClick={async () => {
+        const r = await run<any>('close_bill_line_short', { p_bill_line_id: line.id, p_reason: reason }, t('short_saved'));
+        if (r) onDone();
+      }}>{busy ? t('loading') : t('close_short_yes', n)}</button>
+    </Sheet>
   );
 }

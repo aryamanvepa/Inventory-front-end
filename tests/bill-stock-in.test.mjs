@@ -133,6 +133,60 @@ await test('Only the admin pays a bill, never more than is due; the balance show
   await assertBooksBalance();
 });
 
+let SB, SL;
+await test('Less came than billed: closing the rest takes it off what we owe and clears GRNI', async () => {
+  const grni0 = await accountBal('grni');
+  const gst0 = n2(await accountBal('input_cgst') + await accountBal('input_sgst'));
+  SB = await rpc(db, 'admin', 'record_purchase_bill', { p: { supplier_id: SUP.partner_id, supplier_invoice_no: 'HG/240',
+    lines: [{ sku_id: JOWAR.sku_id, qty: 50, unit_price: 30, gst_rate: 5 }] } });
+  SL = (await rpc(db, 'warehouse', 'get_bill', { p_bill_id: SB.bill_id })).lines[0];
+  await rpc(db, 'warehouse', 'inward_bill_line', { p_bill_line_id: SL.id, p_qty: 30 });
+  await rejects(rpc(db, 'packer', 'close_bill_line_short', { p_bill_line_id: SL.id }), /not allowed/);
+  const r = await rpc(db, 'warehouse', 'close_bill_line_short', { p_bill_line_id: SL.id, p_reason: 'Less came than billed' });
+  assert.match(r.code, /^SHORT-/);
+  assert.equal(Number(r.qty), 20);
+  assert.equal(n2(r.total), 630);
+  const again = await rpc(db, 'warehouse', 'close_bill_line_short', { p_bill_line_id: SL.id });
+  assert.equal(again.duplicate, true);
+  assert.equal(await accountBal('grni'), grni0, 'GRNI back where it was');
+  assert.equal(n2(await accountBal('input_cgst') + await accountBal('input_sgst')), n2(gst0 + 30 * 30 * 0.05), 'GST input only on what came');
+  const w = await rpc(db, 'warehouse', 'get_bill', { p_bill_id: SB.bill_id });
+  assert.equal(Number(w.lines[0].short), 20);
+  assert.equal(Number(w.lines[0].remaining), 0);
+  assert.equal(w.lines[0].short_note.total, null, 'warehouse sees no money');
+  const a = await rpc(db, 'admin', 'get_bill', { p_bill_id: SB.bill_id });
+  assert.equal(n2(a.money.short), 630);
+  assert.equal(n2(a.money.outstanding), n2(SB.total) - 630);
+  assert.ok(!(await rpc(db, 'warehouse', 'list_bills_to_inward', {})).some((x) => x.id === SB.bill_id), 'bill leaves the waiting list');
+  const due = (await rpc(db, 'admin', 'list_bills', {})).find((x) => x.id === SB.bill_id);
+  assert.equal(n2(due.outstanding), n2(SB.total) - 630);
+  await assertBooksBalance();
+});
+
+await test('A line closed short cannot be counted in again, on the bill or on its purchase order', async () => {
+  await rejects(rpc(db, 'warehouse', 'inward_bill_line', { p_bill_line_id: SL.id, p_qty: 1 }), /closed as short/);
+  const po = (await rpc(db, 'admin', 'list_purchase_orders', {})).find((x) => x.lines.some((l) => l.id && Number(l.qty) === 50 && Number(l.received_qty) === 30));
+  assert.equal(po.status, 'received', 'the order counts as complete');
+  await rejects(rpc(db, 'warehouse', 'receive_purchase', { p_po_line_id: po.lines[0].id, p_qty: 1 }), /Only 0 more/);
+});
+
+await test('Payments are capped at the reduced balance; a short on a paid bill means the supplier owes us', async () => {
+  let a = await rpc(db, 'admin', 'get_bill', { p_bill_id: SB.bill_id });
+  await rejects(rpc(db, 'admin', 'record_supplier_payment', { p_supplier_id: SUP.partner_id, p_amount: n2(a.money.outstanding) + 1, p_bill_id: SB.bill_id }), /still due/);
+  await rpc(db, 'admin', 'record_supplier_payment', { p_supplier_id: SUP.partner_id, p_amount: n2(a.money.outstanding), p_bill_id: SB.bill_id });
+  a = await rpc(db, 'admin', 'get_bill', { p_bill_id: SB.bill_id });
+  assert.equal(n2(a.money.outstanding), 0);
+
+  const paid = await rpc(db, 'admin', 'record_purchase_bill', { p: { supplier_id: SUP.partner_id, supplier_invoice_no: 'HG/250',
+    lines: [{ sku_id: JOWAR.sku_id, qty: 10, unit_price: 30, gst_rate: 5 }] } });
+  await rpc(db, 'admin', 'record_supplier_payment', { p_supplier_id: SUP.partner_id, p_amount: n2(paid.total), p_bill_id: paid.bill_id });
+  const line = (await rpc(db, 'warehouse', 'get_bill', { p_bill_id: paid.bill_id })).lines[0];
+  await rpc(db, 'warehouse', 'close_bill_line_short', { p_bill_line_id: line.id, p_reason: 'Nothing came' });
+  a = await rpc(db, 'admin', 'get_bill', { p_bill_id: paid.bill_id });
+  assert.equal(n2(a.money.outstanding), -315, 'supplier owes us for goods never received');
+  await assertBooksBalance();
+});
+
 const failed = results.filter((r) => !r).length;
 console.log(`\n${results.length - failed} passed, ${failed} failed\n`);
 process.exit(failed ? 1 : 0);
