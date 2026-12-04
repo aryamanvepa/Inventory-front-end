@@ -77,3 +77,15 @@ begin
 
   perform set_config('request.jwt.claims', '', false);
 end $$;
+
+-- 25 g samples for every La Mia Torte cookie (the live migration does this for the real catalogue;
+-- in the demo the catalogue loads after the migrations), with 40 Classic Chocolate Chip samples on the shelf
+insert into skus (product_id, name, pack_size, pack_unit, mrp, reorder_level, weight_grams, is_sample)
+select p.id, regexp_replace(p.name, '\s*\([^)]*\)\s*$', '') || ' 25 g Sample', 25, 'g', null, 0, 25, true
+  from products p join brands b on b.id = p.brand_id join categories c on c.id = p.category_id
+ where b.code = 'MT' and c.name = 'Cookies' and p.item_type = 'finished' and p.active
+   and not exists (select 1 from skus s where s.product_id = p.id and s.is_sample and s.pack_size = 25 and s.pack_unit = 'g');
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-a000-000000000003","role":"authenticated"}', false);
+select inv_stock_in(jsonb_build_object('sku_id', (select id from skus where name = 'Classic Chocolate Chip 25 g Sample'),
+                                       'qty', 40, 'source', 'kitchen', 'idempotency_key', 'demo-sample-1'));
+select set_config('request.jwt.claims', '', false);

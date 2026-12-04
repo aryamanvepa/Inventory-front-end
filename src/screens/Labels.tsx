@@ -43,7 +43,7 @@ export function PrintPage({ css }: { css: string }) {
   return null;
 }
 
-export function Sticker({ item, batch, size }: { item: Pick<Item, 'name' | 'mrp' | 'item_type' | 'barcode' | 'gtin'>; batch?: { code: string; expires_on?: string | null } | null; size: Size }) {
+export function Sticker({ item, batch, size }: { item: Pick<Item, 'name' | 'mrp' | 'item_type' | 'barcode' | 'gtin'> & { is_sample?: boolean }; batch?: { code: string; expires_on?: string | null } | null; size: Size }) {
   const s = SIZES.find((x) => x.id === size)!;
   return (
     <div className={`sticker st-${size}`} style={{ width: `${s.w}mm`, height: `${s.h}mm` }}>
@@ -51,7 +51,8 @@ export function Sticker({ item, batch, size }: { item: Pick<Item, 'name' | 'mrp'
       <Barcode value={batch ? batch.code : itemBarcode(item)} height={size === 'a4-24' ? 46 : 40} />
       <div className="st-meta">
         {batch?.expires_on && <span>Best before {date(batch.expires_on)}</span>}
-        {item.item_type === 'finished' && item.mrp != null && <span>MRP {inr(item.mrp, 2)}</span>}
+        {item.is_sample ? <strong>Free sample · not for sale</strong>
+          : item.item_type === 'finished' && item.mrp != null && <span>MRP {inr(item.mrp, 2)}</span>}
       </div>
     </div>
   );

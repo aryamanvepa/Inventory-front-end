@@ -65,6 +65,7 @@ export function BillDetail({ billId }: { billId: string }) {
   const { can } = useApp();
   const bill = useRpc<any>('get_bill', { p_bill_id: billId }, [billId]);
   const [pay, setPay] = useState(false);
+  const [finish, setFinish] = useState(false);
   const b = bill.data;
   const pending = (b?.lines ?? []).filter((l: any) => Number(l.remaining) > 0);
   const done = (b?.lines ?? []).filter((l: any) => Number(l.remaining) <= 0);
@@ -75,7 +76,7 @@ export function BillDetail({ billId }: { billId: string }) {
       {b && (
         <>
           <p className="muted">{t('invoice_no')} <span className="mono">{b.supplier_invoice_no}</span> · {date(b.bill_date)}</p>
-          <h2 className="flow-title">{pending.length ? t('tap_item') : t('all_in')}</h2>
+          <h2 className="flow-title">{pending.length ? t('tap_item') : <><Icon d={ICONS.check} size={24} /> {t('inward_completed')}</>}</h2>
           <div className="stack">
             {pending.map((l: any) => (
               <a key={l.id} className="card card-button bill-line" href={`#/inventory/in/bill/${billId}/${l.id}`}>
@@ -99,6 +100,10 @@ export function BillDetail({ billId }: { billId: string }) {
               </div>
             ))}
           </div>
+          {pending.length > 0 && (
+            <button type="button" className="btn btn-big" onClick={() => setFinish(true)}><Icon d={ICONS.check} size={22} /> {t('inward_complete')}</button>
+          )}
+          {finish && <CompleteSheet bill={b} pending={pending} onClose={() => setFinish(false)} onDone={() => { setFinish(false); bill.reload(); }} />}
           {b.money && can('admin') && (
             <Card>
               <strong>{t('bill_payment')}</strong>
@@ -116,6 +121,31 @@ export function BillDetail({ billId }: { billId: string }) {
         </>
       )}
     </Page>
+  );
+}
+
+// Finish a bill: whatever has not been counted in is closed as short
+function CompleteSheet({ bill, pending, onClose, onDone }: { bill: any; pending: any[]; onClose(): void; onDone(): void }) {
+  const { t } = useT();
+  const reasons = [t('short_reason_less'), t('short_reason_damaged'), t('short_reason_wrong')];
+  const [reason, setReason] = useState(reasons[0]);
+  const { run, busy } = useAction();
+  return (
+    <Sheet title={t('inward_complete_q')} onClose={onClose}>
+      <p className="muted small">{bill.supplier} · {t('invoice_no')} <span className="mono">{bill.supplier_invoice_no}</span></p>
+      <p><strong>{t('inward_will_close')}</strong></p>
+      <ul className="plain">{pending.map((l) => <li key={l.id}>{l.name} · <strong>{qty(l.remaining)} {unitOf(l, t)}</strong></li>)}</ul>
+      <div className="chip-row">
+        {reasons.map((r) => (
+          <button type="button" key={r} className={`chip-btn ${reason === r ? 'on' : ''}`} aria-pressed={reason === r} onClick={() => setReason(r)}>{r}</button>
+        ))}
+      </div>
+      <p className="muted small">{t('inward_complete_hint')}</p>
+      <button type="button" className="btn btn-primary btn-big" disabled={busy} onClick={async () => {
+        const r = await run<any>('complete_bill_inwarding', { p_bill_id: bill.id, p_reason: reason }, t('inward_completed'));
+        if (r) onDone();
+      }}>{busy ? t('loading') : t('inward_complete_yes')}</button>
+    </Sheet>
   );
 }
 

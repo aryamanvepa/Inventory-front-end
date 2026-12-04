@@ -29,6 +29,8 @@ export interface Backend {
   uploadFile?(bucket: string, path: string, file: File): Promise<void>;
   moveFile?(bucket: string, from: string, to: string): Promise<void>;
   removeFiles?(bucket: string, paths: string[]): Promise<void>;
+  // Edge functions (live only), e.g. read-invoice
+  invoke?<T = any>(fn: string, body: unknown): Promise<T>;
   demoUsers?: DemoUser[];
   signInDemo?(id: string): Promise<void>;
   resetDemo?(): Promise<void>;

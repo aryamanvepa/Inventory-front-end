@@ -212,7 +212,31 @@ function BillSheet({ onClose, onDone }: { onClose(): void; onDone(): void }) {
   const [exp, setExp] = useState({ account: 'other_expenses', description: '', amount: '', gst: '' });
   const [key] = useState(() => newKey('bill'));
   const { run, busy } = useAction();
+  const [reading, setReading] = useState(false);
+  const [draft, setDraft] = useState<any>(null);
   const supplierPos = (pos.data ?? []).filter((p) => p.supplier_id === supplier);
+  const { backend, toast } = useApp();
+  // Photo or PDF of the supplier's invoice -> Claude drafts the bill; the person checks it before saving
+  const readInvoice = async (f: File | undefined) => {
+    if (!f || !backend.invoke) return;
+    setReading(true);
+    try {
+      const { data, type } = await fileForUpload(f);
+      const r = await backend.invoke<any>('read-invoice', { file: data, media_type: type });
+      const d = r.draft;
+      setDraft(d);
+      setMode('goods');
+      if (d.supplier_id) setSupplier(d.supplier_id);
+      if (d.invoice_no) setInv(d.invoice_no);
+      if (d.invoice_date) setBillDate(d.invoice_date);
+      if (d.due_date) setDue(d.due_date);
+      setPoLines({});
+      setExtra((d.lines ?? []).map((l: any) => ({ sku_id: l.sku_id ?? '', qty: l.qty != null ? String(l.qty) : '', price: l.unit_price != null ? String(l.unit_price) : '', gst: l.gst_rate != null ? String(l.gst_rate) : '' })));
+      toast('Invoice read. Check every line before recording the bill.');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), 'error');
+    } finally { setReading(false); }
+  };
   const expenseAccounts = (accounts.data ?? []).filter((a) => a.type === 'expense' || a.system_key === 'fixed_assets' || a.system_key === 'advances');
 
   const lines = mode === 'goods'
@@ -223,8 +247,26 @@ function BillSheet({ onClose, onDone }: { onClose(): void; onDone(): void }) {
 
   return (
     <Sheet title="Record a supplier bill" onClose={onClose}>
+      {backend.invoke && (
+        <label className={`btn btn-big ${reading ? 'disabled' : ''}`}>
+          {reading ? 'Reading the invoice…' : '📷 Read from a photo or PDF of the invoice'}
+          <input type="file" accept="image/*,application/pdf" capture="environment" hidden disabled={reading}
+            onChange={(e) => { readInvoice(e.target.files?.[0]); e.target.value = ''; }} />
+        </label>
+      )}
+      {draft && (
+        <Card>
+          <strong>Read from the invoice: please check</strong>
+          <div className="small">{draft.supplier_name ?? 'Supplier not readable'}{draft.supplier_gstin ? ` · GSTIN ${draft.supplier_gstin}` : ''}{draft.total != null ? ` · invoice total ${inr2(draft.total)}` : ''}</div>
+          {!draft.supplier_id && draft.supplier_name && <NewSupplier draft={draft} onAdded={(id) => setSupplier(id)} />}
+          {(draft.lines ?? []).some((l: any) => !l.sku_id) && (
+            <p className="warn-text small">Choose the item for: {(draft.lines ?? []).filter((l: any) => !l.sku_id).map((l: any) => l.description).join(', ')}</p>
+          )}
+          {draft.notes && <p className="muted small">{draft.notes}</p>}
+        </Card>
+      )}
       <Field label="Supplier">
-        <select value={supplier} onChange={(e) => { setSupplier(e.target.value); setPoLines({}); setExtra([]); }}>
+        <select value={supplier} onChange={(e) => { setSupplier(e.target.value); setPoLines({}); if (!draft) setExtra([]); }}>
           <option value="">— choose —</option>
           {suppliers.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
@@ -265,6 +307,7 @@ function BillSheet({ onClose, onDone }: { onClose(): void; onDone(): void }) {
               const set = (k: string, v: string) => setExtra(extra.map((y, j) => (j === i ? { ...y, [k]: v } : y)));
               return (
                 <div key={i} className="stack">
+                  {draft?.lines?.[i] && <span className="muted small">On the invoice: {draft.lines[i].description} · {draft.lines[i].qty} {draft.lines[i].unit}</span>}
                   <select value={x.sku_id} onChange={(e) => set('sku_id', e.target.value)} aria-label="Item">
                     <option value="">— item —</option>
                     {(items.data ?? []).map((it: any) => <option key={it.id} value={it.id}>{it.name} ({it.code})</option>)}
@@ -304,6 +347,38 @@ function BillSheet({ onClose, onDone }: { onClose(): void; onDone(): void }) {
       }}>Record bill</button>
     </Sheet>
   );
+}
+
+// A supplier the invoice names but the app doesn't know yet (manager adds it in one tap)
+function NewSupplier({ draft, onAdded }: { draft: any; onAdded(id: string): void }) {
+  const { run, busy } = useAction();
+  const { can } = useApp();
+  if (!can('manager')) return <p className="warn-text small">{draft.supplier_name} isn't a supplier in the app yet. Ask a manager to add them.</p>;
+  return (
+    <button type="button" className="btn" disabled={busy} onClick={async () => {
+      const r = await run<any>('create_partner', { p: { legal_name: draft.supplier_name, gstin: draft.supplier_gstin, state: draft.supplier_state, roles: ['supplier'] } }, 'Supplier added');
+      if (r) onAdded(r.partner_id);
+    }}>+ Add {draft.supplier_name} as a supplier</button>
+  );
+}
+
+// Phone photos are shrunk to at most 2000 px (JPEG) before sending; PDFs go as they are
+async function fileForUpload(f: File): Promise<{ data: string; type: string }> {
+  const toB64 = (b: Blob) => new Promise<string>((res, rej) => {
+    const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = () => rej(r.error); r.readAsDataURL(b);
+  });
+  if (f.type === 'application/pdf') {
+    if (f.size > 9 * 1024 * 1024) throw new Error('That PDF is too big (over 9 MB).');
+    return { data: await toB64(f), type: f.type };
+  }
+  if (!f.type.startsWith('image/')) throw new Error('Use a photo or a PDF of the invoice.');
+  const img = await createImageBitmap(f);
+  const scale = Math.min(1, 2000 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+  const blob = await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Could not read the photo'))), 'image/jpeg', 0.85));
+  return { data: await toB64(blob), type: 'image/jpeg' };
 }
 
 function Pay() {

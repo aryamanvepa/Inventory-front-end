@@ -13,7 +13,7 @@ import { LANGS, useT, type Lang, type T } from '../lib/i18n';
 export type Item = {
   id: string; code: string; name: string; item_type: 'finished' | 'raw_material' | 'packaging'; brand: string | null;
   unit: string; pack_size: number; mrp: number | null; barcode: string; gtin: string | null;
-  on_shelf: number; free: number; reorder_level: number; low: boolean; is_batch_tracked: boolean; shelf_life_days: number | null;
+  on_shelf: number; free: number; reorder_level: number; low: boolean; is_batch_tracked: boolean; shelf_life_days: number | null; is_sample?: boolean;
 };
 export type Batch = { id: string; code: string; qty: number; expires_on: string | null; days_left: number | null; expired: boolean; on_hold: boolean };
 export type Detail = Item & {

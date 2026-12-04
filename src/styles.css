@@ -74,7 +74,8 @@ h2 { font-size: 1.05rem; margin: 0 0 8px; }
 
 .btn { appearance: none; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-weight: 600;
   border-radius: 12px; padding: 10px 14px; min-height: 44px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.btn:disabled { opacity: .45; cursor: default; }
+.btn:disabled, .btn.disabled { opacity: .45; cursor: default; }
+.btn.disabled { pointer-events: none; }
 .btn:not(:disabled):active { transform: scale(.98); }
 .btn-primary { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
 .btn-big { min-height: 54px; font-size: 1.05rem; width: 100%; }

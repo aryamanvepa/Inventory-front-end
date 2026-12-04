@@ -350,7 +350,9 @@ function ProductEditor({ productId, refData, onClose, onSaved }: { productId: st
           <h3 className="group-title">Packs</h3>
           {d.skus.map((s: any) => (
             <Card key={s.id}>
-              <div className="row-between small"><span className="mono">{s.code}</span><span className="muted">Web {s.web_price != null ? inr(s.web_price) : '—'}{s.strategic_price != null ? ` · strategic ${inr(s.strategic_price)}` : ''}</span></div>
+              <div className="row-between small"><span className="mono">{s.code}</span>{/ sample$/i.test(s.name) && s.web_price == null
+                ? <Badge status="pending">Free sample · not for sale</Badge>
+                : <span className="muted">Web {s.web_price != null ? inr(s.web_price) : '—'}{s.strategic_price != null ? ` · strategic ${inr(s.strategic_price)}` : ''}</span>}</div>
               <Field label="Pack name"><input value={packs[s.id].name} onChange={(e) => setPacks({ ...packs, [s.id]: { ...packs[s.id], name: e.target.value } })} /></Field>
               <div className="row-gap">
                 <Field label="Reorder level"><input inputMode="numeric" value={packs[s.id].reorder_level} onChange={(e) => setPacks({ ...packs, [s.id]: { ...packs[s.id], reorder_level: e.target.value.replace(/\D/g, '') } })} /></Field>
@@ -360,6 +362,15 @@ function ProductEditor({ productId, refData, onClose, onSaved }: { productId: st
             </Card>
           ))}
 
+          {d.item_type === 'finished' && can('manager') && !d.skus.some((s: any) => / 25 g sample$/i.test(s.name)) && (
+            <button type="button" className="btn" disabled={busy} onClick={async () => {
+              const r = await run<any>('add_sample_pack', { p_product_id: productId, p_grams: 25 }, 'Sample pack added');
+              if (!r) return;
+              const x = await backend.rpc<any>('get_product_details', { p_product_id: productId });
+              setPacks({ ...Object.fromEntries(x.skus.map((s: any) => [s.id, { name: s.name, reorder_level: s.reorder_level, weight_grams: s.weight_grams ?? '', active: s.active, mrp: s.mrp ?? '' }])), ...packs });
+              setD(x); onSaved();
+            }}>+ Add a 25 g sample pack (free, not for sale)</button>
+          )}
           <button type="button" className="btn btn-primary btn-big" disabled={busy} onClick={() => save()}>Save</button>
           {d.item_type === 'finished' && (d.content_confirmed
             ? <button type="button" className="btn" disabled={busy} onClick={() => save(false)}>Mark label info as not confirmed</button>

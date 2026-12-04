@@ -43,6 +43,16 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       const { error } = await client.storage.from(bucket).move(from, to);
       if (error) throw new Error(error.message);
     },
+    async invoke(fn, body) {
+      const { data, error } = await client.functions.invoke(fn, { body: body as Record<string, unknown> });
+      if (error) {
+        // the function's own message (e.g. "not allowed") is in the response body
+        let msg = error.message;
+        try { const j = await (error as any).context?.json?.(); if (j?.error) msg = j.error; } catch { /* keep the generic message */ }
+        throw new Error(msg);
+      }
+      return data as any;
+    },
     async removeFiles(bucket, paths) {
       const { error } = await client.storage.from(bucket).remove(paths);
       if (error) throw new Error(error.message);
