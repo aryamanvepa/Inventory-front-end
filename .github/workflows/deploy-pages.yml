@@ -36,6 +36,14 @@ jobs:
           BASE_PATH: /${{ github.event.repository.name }}/
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      # A demo copy at /<repo>/demo/: no database settings, so it runs on sample data
+      # in each visitor's browser (supabase/demo-*.sql). Nothing it does reaches the live books.
+      - name: Build demo copy
+        run: npx vite build --outDir dist/demo --emptyOutDir
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/demo/
+          VITE_SUPABASE_URL: ''
+          VITE_SUPABASE_ANON_KEY: ''
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

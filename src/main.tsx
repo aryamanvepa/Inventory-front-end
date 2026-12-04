@@ -9,6 +9,7 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+// the demo copy (no database settings) skips the offline cache so it never mixes with the live app
+if ('serviceWorker' in navigator && import.meta.env.PROD && import.meta.env.VITE_SUPABASE_URL) {
   window.addEventListener('load', () => navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {}));
 }
