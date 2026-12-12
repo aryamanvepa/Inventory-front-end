@@ -56,7 +56,7 @@ await t('Mapped WooCommerce order flows into the database once, then payment upd
   assert.equal(r1.status, 'pending_payment');
   assert.equal(Number(r1.total_amount), 595);
   // A storefront total that disagrees with the price list raises an alert
-  const [odd] = fromWooCommerce({ ...woo, id: 999, status: 'pending', total: '450.00' }, 'order.created');
+  const [odd] = fromWooCommerce({ ...woo, id: 999, status: 'pending', total: '450.00', date_created_gmt: new Date().toISOString().slice(0, 19) }, 'order.created');
   await rpc(db, 'service', 'ingest_order', { p_source: 'woocommerce', p_event_id: odd.eventId, p_payload: odd.order });
   const dash = await rpc(db, 'admin', 'get_dashboard');
   assert.ok(dash.alerts.some((x) => x.type === 'total_mismatch' && x.title.includes('450')));
