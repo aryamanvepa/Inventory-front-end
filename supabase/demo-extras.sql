@@ -28,14 +28,15 @@ select pl.id, s.id, case pl.code when 'WEB' then 280 when 'DISTRIBUTOR' then 210
   from price_lists pl, skus s where s.name = 'Almond Biscotti 150 g' and pl.code in ('MRP', 'WEB', 'DISTRIBUTOR');
 
 -- Material stock: costed batches; flour and bulk atta have an older and a newer lot (first in, first out)
+-- Added +20 kg to all raw materials and +20 pcs to packaging for mock trials
 insert into batches (sku_id, external_lot_no, manufactured_on, expires_on, quantity_produced, unit_cost)
 select s.id, v.lot, today_ist() - 10, today_ist() + v.exp, v.qty, v.cost
   from skus s join (values
-    ('Refined wheat flour', 'DM-881', 30, 10, 40), ('Refined wheat flour', 'DM-907', 150, 15, 41),
-    ('Sugar', 'SG-12', 300, 10, 45), ('Dark chocolate chips', 'CH-5', 200, 5, 600), ('Butter', 'BT-3', 40, 4, 450),
-    ('Almonds', 'AL-1', 150, 0.5, 900),
-    ('Multigrain atta (bulk)', 'SCF-B11', 60, 25, 48), ('Multigrain atta (bulk)', 'SCF-B12', 110, 35, 48),
-    ('Cookie box 200 g', 'PK-77', 700, 200, 6), ('Pouch 1 kg', 'PO-1', 700, 300, 2), ('Pouch 5 kg', 'PO-5', 700, 100, 5)
+    ('Refined wheat flour', 'DM-881', 30, 30, 40), ('Refined wheat flour', 'DM-907', 150, 35, 41),
+    ('Sugar', 'SG-12', 300, 30, 45), ('Dark chocolate chips', 'CH-5', 200, 25, 600), ('Butter', 'BT-3', 40, 24, 450),
+    ('Almonds', 'AL-1', 150, 20.5, 900),
+    ('Multigrain atta (bulk)', 'SCF-B11', 60, 45, 48), ('Multigrain atta (bulk)', 'SCF-B12', 110, 55, 48),
+    ('Cookie box 200 g', 'PK-77', 700, 220, 6), ('Pouch 1 kg', 'PO-1', 700, 320, 2), ('Pouch 5 kg', 'PO-5', 700, 120, 5)
   ) v(name, lot, exp, qty, cost) on v.name = s.name;
 
 select post_stock_txn('goods_receipt', jsonb_build_array(jsonb_build_object(

@@ -61,16 +61,18 @@ export function Card({ children, className = '', onClick }: { children: ReactNod
 export function Page({ title, back, actions, children, narrow = false }: { title: string; back?: string; actions?: ReactNode; children: ReactNode; narrow?: boolean }) {
   return (
     <main className={`page ${narrow ? 'page-narrow' : ''}`}>
-      <header className="page-head">
-        {back !== undefined && (
-          <a className="back" href={`#/${back}`} aria-label="Back">
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          </a>
-        )}
-        <h1>{title}</h1>
-        {actions && <div className="page-actions">{actions}</div>}
-      </header>
-      {children}
+      <div className="page-inner">
+        <header className="page-head">
+          {back !== undefined && (
+            <a className="back" href={`#/${back}`} aria-label="Back">
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </a>
+          )}
+          <h1>{title}</h1>
+          {actions && <div className="page-actions">{actions}</div>}
+        </header>
+        {children}
+      </div>
     </main>
   );
 }

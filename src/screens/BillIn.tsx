@@ -6,6 +6,8 @@ import { useState } from 'react';
 import { useAction, useApp, useRpc } from '../lib/app';
 import { newKey } from '../lib/backend';
 import { useT } from '../lib/i18n';
+import { Scanner, feedback } from '../components/Scanner';
+import { parseGs1Barcode } from '../lib/gs1';
 import { Card, date, Empty, ErrorBox, Field, inr, Loading, Page, qty, Sheet, ymd } from '../components/ui';
 import { Icon, ICONS, LangButton, QtyPad } from './Inventory';
 import { PrintPage, savedSize, SIZES, Sticker } from './Labels';
@@ -14,7 +16,6 @@ const inr2 = (v: unknown) => inr(v, 2);
 const num = (s: string) => s.replace(/[^\d.]/g, '');
 // finished goods are counted in packs; materials in their stock unit (kg, pcs…)
 const unitOf = (l: any, t: ReturnType<typeof useT>['t']) => (l.item_type === 'finished' ? t('packs') : l.unit);
-const addDays = (days: number) => { const d = new Date(); d.setDate(d.getDate() + days); return ymd(d); };
 
 // ---- Screen 1 -------------------------------------------------------------
 export function BillsToInward() {
@@ -27,6 +28,7 @@ export function BillsToInward() {
   return (
     <Page narrow title={t('bills_in_title')} back="inventory" actions={<LangButton lang={lang} setLang={setLang} />}>
       <p className="muted">{t('bills_in_hint')}</p>
+      <a className="btn btn-big" href="#/inventory/in/other"><Icon d={ICONS.in} size={22} /> {t('not_on_bill')}</a>
       {list.error && <ErrorBox text={list.error} onRetry={list.reload} />}
       {list.loading && !list.data && <Loading text={t('loading')} />}
       {list.data && waiting.length === 0 && <Empty>{t('bills_in_empty')}</Empty>}
@@ -40,7 +42,6 @@ export function BillsToInward() {
         </>
       )}
       <button type="button" className="btn btn-ghost" onClick={() => setShowDone(!showDone)}>{showDone ? t('bills_hide_done') : t('bills_show_done')}</button>
-      <a className="btn btn-big" href="#/inventory/in/other"><Icon d={ICONS.in} size={22} /> {t('not_on_bill')}</a>
     </Page>
   );
 }
@@ -202,11 +203,10 @@ export function BillLineInward({ billId, lineId }: { billId: string; lineId: str
 
 function InwardForm({ billId, bill, line }: { billId: string; bill: any; line: any }) {
   const { t } = useT();
-  const { settings } = useApp();
   const remaining = Number(line.remaining);
-  const shelf = Number(line.shelf_life_days ?? settings.default_shelf_life_days ?? 90);
   const [n, setN] = useState(remaining > 0 ? String(remaining) : '');
-  const [exp, setExp] = useState(addDays(shelf));
+  // Manual expiry by default unless filled directly from a scanned GS1 barcode
+  const [exp, setExp] = useState('');
   const [lot, setLot] = useState('');
   // packed products get one sticker per pack; bags/crates of material one each (staff can change it)
   const [stickers, setStickers] = useState(String(line.item_type === 'finished' ? Math.max(1, Math.min(200, Math.floor(remaining))) : 1));
@@ -214,6 +214,14 @@ function InwardForm({ billId, bill, line }: { billId: string; bill: any; line: a
   const [result, setResult] = useState<any>(null);
   const [shortOpen, setShortOpen] = useState(false);
   const { run, busy } = useAction();
+
+  const onScan = (code: string) => {
+    const parsed = parseGs1Barcode(code);
+    if (parsed.lot) setLot(parsed.lot);
+    if (parsed.expiry) setExp(parsed.expiry);
+    if (parsed.qty && parsed.qty > 0) setN(String(Math.min(parsed.qty, remaining)));
+    feedback(true);
+  };
   const size = savedSize();
   const shortSheet = (left: number) => shortOpen && (
     <ShortSheet line={line} left={left} onClose={() => setShortOpen(false)}
@@ -256,6 +264,7 @@ function InwardForm({ billId, bill, line }: { billId: string; bill: any; line: a
     <div className="stack">
       <p className="muted">{bill.supplier} · {t('invoice_no')} <span className="mono">{bill.supplier_invoice_no}</span></p>
       <p>{t('on_bill')}: <strong>{qty(line.qty)} {unitOf(line, t)}</strong>{Number(line.inwarded) > 0 ? ` · ${t('counted_in')}: ${qty(line.inwarded)}` : ''}</p>
+      <Scanner onScan={onScan} placeholder={t('scan_or_manual')} autoFocus={false} />
       <QtyPad value={n} onChange={setN} item={item} t={t} max={remaining} label={t('how_many_came')} unitLabel={unitOf(line, t)} />
       <Field label={t('best_before')}><input type="date" value={exp} min={ymd()} onChange={(e) => setExp(e.target.value)} /></Field>
       <Field label={t('supplier_lot')}><input value={lot} onChange={(e) => setLot(e.target.value)} /></Field>

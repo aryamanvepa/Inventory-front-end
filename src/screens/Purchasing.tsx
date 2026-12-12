@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAction, useApp, useRpc } from '../lib/app';
 import { newKey } from '../lib/backend';
 import { Badge, Card, date, Empty, ErrorBox, Field, inr, Loading, Page, qty, Segmented, Sheet, ymd } from '../components/ui';
+import { Scanner, feedback } from '../components/Scanner';
+import { parseGs1Barcode } from '../lib/gs1';
 
 type Section = 'orders' | 'bills' | 'pay';
 const inr2 = (v: unknown) => inr(v, 2);
@@ -86,6 +88,15 @@ function ReceiveSheet({ po, line, onClose, onDone }: { po: any; line: any; onClo
   const [key] = useState(() => newKey('grn'));
   const { run, busy } = useAction();
   const [done, setDone] = useState<any>(null);
+
+  const onScan = (code: string) => {
+    const parsed = parseGs1Barcode(code);
+    if (parsed.lot) setLot(parsed.lot);
+    if (parsed.expiry) setExp(parsed.expiry);
+    if (parsed.qty && parsed.qty > 0) setN(String(Math.min(parsed.qty, left)));
+    feedback(true);
+  };
+
   return (
     <Sheet title={`Receive ${line.name}`} onClose={onClose}>
       {done ? (
@@ -98,6 +109,7 @@ function ReceiveSheet({ po, line, onClose, onDone }: { po: any; line: any; onClo
       ) : (
         <>
           <div className="muted small">{po.code} from {po.supplier} · {qty(left)} {line.unit} still to come</div>
+          <Scanner onScan={onScan} placeholder="Scan barcode on bag / sack (or enter below)" autoFocus={false} />
           <Field label={`Quantity received (${line.unit})`}><input className="input-big" inputMode="decimal" value={n} onChange={(e) => setN(num(e.target.value))} /></Field>
           <Field label="Supplier's lot / batch number"><input value={lot} onChange={(e) => setLot(e.target.value)} /></Field>
           <Field label="Expiry / best before" hint="Leave blank to use the material's shelf life"><input type="date" value={exp} onChange={(e) => setExp(e.target.value)} /></Field>

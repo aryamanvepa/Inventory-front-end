@@ -179,6 +179,85 @@ export function PackPanel({ order: o, setOrder, t, onPacked }: { order: any; set
     finally { setBypassing(false); }
   };
 
+  // Click on a deliverable line to directly select (pack) or unselect (undo/unpack) it
+  const toggleLine = async (l: any) => {
+    if (packed || busy || bypassing) return;
+    setBusy(true);
+    setLast(null);
+    try {
+      const isScanned = Number(l.scanned) > 0;
+      if (isScanned) {
+        const lineBatchCodes = (l.batches || []).map((b: any) => String(b.code || '').toLowerCase());
+        const skuCode = String(l.sku_code || '').toLowerCase();
+        const skuName = String(l.sku_name || '').toLowerCase();
+
+        const matchScan = (s: any) => {
+          if (!s || s.result !== 'accepted' || s.undone || s.is_reversal) return false;
+          if (s.order_line_id && s.order_line_id === l.id) return true;
+          if (s.sku_id && s.sku_id === l.sku_id) return true;
+          if (s.scanned_code) {
+            const sc = String(s.scanned_code).toLowerCase();
+            if (sc === skuCode || sc.includes(skuCode) || lineBatchCodes.some((bc: string) => bc && sc.includes(bc))) return true;
+          }
+          if (s.message) {
+            const sm = String(s.message).toLowerCase();
+            if (sm === `${skuName} ✓` || sm.startsWith(`${skuName} · `) || lineBatchCodes.some((bc: string) => bc && sm.includes(bc))) return true;
+          }
+          return false;
+        };
+
+        let scansForLine = (o.scans || []).filter(matchScan);
+        if (scansForLine.length === 0) {
+          const fresh = await backend.rpc<any>('get_order', { p_order_id: orderId });
+          if (fresh?.scans) {
+            scansForLine = fresh.scans.filter(matchScan);
+          }
+        }
+
+        if (scansForLine.length > 0) {
+          let cur = o;
+          for (const s of scansForLine) {
+            const r = await backend.rpc<any>('undo_pack_scan', { p_scan_id: s.id });
+            if (r?.order) cur = r.order;
+          }
+          setOrder(cur);
+          feedback(true);
+          setLast({ ok: true, text: `Unselected ${l.sku_name}` });
+        } else {
+          setLast({ ok: false, text: `Could not find scans to undo for ${l.sku_name}` });
+          feedback(false);
+        }
+      } else {
+        const remaining = Number(l.qty) - Number(l.scanned);
+        let cur = o;
+        for (let i = 0; i < remaining; i++) {
+          const s = suggestions(cur, shelf)[l.sku_id];
+          const r = await backend.rpc<ScanResult>('pack_scan', {
+            p_order_id: orderId,
+            p_code: s ? s.code : l.sku_code,
+            p_batch_code: null,
+            p_manual_batch: false,
+            p_idempotency_key: newKey('click-pack'),
+          });
+          if (r.result !== 'accepted' || !r.order) {
+            setLast({ ok: false, text: r.message });
+            feedback(false);
+            break;
+          }
+          cur = r.order;
+          setOrder(cur);
+        }
+        feedback(true);
+        setLast({ ok: true, text: `Selected ${l.sku_name}` });
+      }
+    } catch (e) {
+      feedback(false);
+      setLast({ ok: false, text: friendlyError(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const total = o.lines.reduce((n: number, l: any) => n + Number(l.qty), 0);
   const done = o.lines.reduce((n: number, l: any) => n + Number(l.scanned), 0);
   const complete = done === total;
@@ -200,7 +279,12 @@ export function PackPanel({ order: o, setOrder, t, onPacked }: { order: any; set
           const full = Number(l.scanned) >= Number(l.qty);
           const s = sug[l.sku_id];
           return (
-            <li key={l.id} className={full ? 'done' : ''}>
+            <li
+              key={l.id}
+              className={`${full ? 'done' : ''} ${!packed ? 'clickable-deliverable' : ''}`}
+              onClick={() => !packed && !busy && toggleLine(l)}
+              title={packed ? '' : full ? 'Click to unselect' : 'Click to select / pack'}
+            >
               <div className="check" aria-hidden="true">{full ? '✓' : ''}</div>
               <div className="grow">
                 <div><strong>{l.sku_name}</strong></div>
